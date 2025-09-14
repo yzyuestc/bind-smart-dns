@@ -1,0 +1,120 @@
+version: '3.3'
+
+services:
+  # BIND DNS 服务器 - 处理中国域名
+  bind-dns:
+    build:
+      context: .
+      dockerfile: Dockerfile.bind
+    image: bind-dns-server:latest
+    container_name: bind-dns-server
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+    volumes:
+      - bind-config:/etc/bind
+      - bind-zones:/var/lib/bind
+      - ./config/named.conf:/etc/bind/named.conf:ro
+    environment:
+      - TZ=Asia/Shanghai
+    restart: unless-stopped
+    networks:
+      dns-network:
+        aliases:
+          - bind-dns
+    healthcheck:
+      test: ["CMD", "named-checkconf", "/etc/bind/named.conf"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # DNSCrypt 代理 - 处理其他域名
+  dnscrypt-proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile.dnscrypt
+    image: dnscrypt-proxy:latest
+    container_name: dnscrypt-proxy
+    ports:
+      - "5353:5353/tcp"
+      - "5353:5353/udp"
+    volumes:
+      - ./config/dnscrypt-proxy.toml:/etc/dnscrypt-proxy/dnscrypt-proxy.toml:ro
+      - dnscrypt-data:/var/lib/dnscrypt-proxy
+    environment:
+      - TZ=UTC
+    restart: unless-stopped
+    networks:
+      dns-network:
+        aliases:
+          - dnscrypt-proxy
+    healthcheck:
+      test: ["CMD", "dnscrypt-proxy", "-check", "-config", "/etc/dnscrypt-proxy/dnscrypt-proxy.toml"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # 配置更新器
+  bind-updater:
+    build:
+      context: .
+      dockerfile: Dockerfile.updater
+    image: bind-updater:latest
+    container_name: bind-config-updater
+    volumes:
+      - bind-config:/etc/bind
+      - dnsmasq-data:/app/dnsmasq-china-list
+      - ./scripts:/app/scripts:ro
+    environment:
+      - BIND_CONFIG_FILE=/etc/bind/named.forwarder.china
+      - DNSMASQ_DIR=/app/dnsmasq-china-list
+      - DNS_SERVER=114.114.114.114
+      - UPDATE_SCHEDULE=0 3 * * *
+    restart: unless-stopped
+    depends_on:
+      - bind-dns
+      - dnscrypt-proxy
+    networks:
+      dns-network:
+        aliases:
+          - bind-updater
+    command: >
+      sh -c "
+      echo '等待DNS服务启动...' &&
+      sleep 30 &&
+      /app/scripts/dnsmasq-to-bind-converter.py &&
+      crond -f -d 6
+      "
+
+volumes:
+  bind-config:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${PWD}/data/bind
+  bind-zones:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${PWD}/data/bind/zones
+  dnscrypt-data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${PWD}/data/dnscrypt
+  dnsmasq-data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${PWD}/data/dnsmasq-china-list
+
+networks:
+  dns-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24

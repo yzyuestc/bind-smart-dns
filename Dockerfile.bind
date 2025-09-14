@@ -1,0 +1,26 @@
+FROM ubuntu:22.04
+
+RUN apt-get update && \
+    apt-get install -y \
+    bind9 \
+    bind9utils \
+    dnsutils \
+    && rm -rf /var/lib/apt/lists/*
+
+# 创建必要的目录
+RUN mkdir -p /var/cache/bind /var/lib/bind /var/log/named && \
+    chown -R bind:bind /var/cache/bind /var/lib/bind /var/log/named
+
+# 复制BIND配置
+COPY config/named.conf /etc/bind/named.conf
+COPY scripts/entrypoint-bind.sh /entrypoint.sh
+
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 53/tcp 53/udp
+
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 \
+  CMD named-checkconf /etc/bind/named.conf || exit 1
+
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["/usr/sbin/named", "-f", "-g", "-u", "bind"]

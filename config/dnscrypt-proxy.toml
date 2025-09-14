@@ -1,0 +1,55 @@
+# DNSCrypt 代理配置 - 修复版本
+server_names = ['cloudflare', 'google']
+
+listen_addresses = ['0.0.0.0:5353']
+
+# 网络设置
+force_tcp = false
+timeout = 5000
+keepalive = 30
+
+# 日志设置
+log_level = 2
+log_file = '/var/lib/dnscrypt-proxy/dnscrypt-proxy.log'
+use_syslog = true
+
+# 缓存设置
+cache = true
+cache_size = 4096
+cache_min_ttl = 2400
+cache_max_ttl = 86400
+cache_neg_ttl = 60
+
+# 负载均衡
+lb_strategy = 'p2'
+lb_estimator = true
+
+# IPv6 设置
+block_ipv6 = false
+
+# 查询日志
+[query_log]
+  file = '/var/lib/dnscrypt-proxy/query.log'
+  format = 'tsv'
+
+# 源配置
+[sources]
+  [sources.'public-resolvers']
+  urls = ['https://raw.githubusercontent.com/DNSCrypt/dnscrypt-resolvers/master/v3/public-resolvers.md', 'https://download.dnscrypt.info/resolvers-list/v3/public-resolvers.md']
+  minisign_key = 'RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3'
+  cache_file = '/var/lib/dnscrypt-proxy/public-resolvers.md'
+  refresh_delay = 72
+
+  [sources.'relays']
+  urls = ['https://raw.githubusercontent.com/DNSCrypt/dnscrypt-resolvers/master/v3/relays.md', 'https://download.dnscrypt.info/resolvers-list/v3/relays.md']
+  minisign_key = 'RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3'
+  cache_file = '/var/lib/dnscrypt-proxy/relays.md'
+  refresh_delay = 72
+
+# 静态配置（使用正确的stamp格式）
+[static]
+  [static.'cloudflare']
+  stamp = 'sdns://AgcAAAAAAAAABzEuMC4wLjGgENk8mGSlIfMGXMOlIlCcKvq7AVgcrZxtjon911-ep0cg63Ul-I8NlFj4GplQGb_TTLiczclX57DvMV8Q-JdjgRgSZG5zLmNsb3VkZmxhcmUuY29tCi9kbnMtcXVlcnk'
+
+  [static.'google']
+  stamp = 'sdns://AgUAAAAAAAAAACAe9iTP_15r07rd8_3b_epWVGfjdymdx-5mdRZvMAzBuQ5kbnMuZ29vZ2xlLmNvbQovZG5zLXF1ZXJ5'

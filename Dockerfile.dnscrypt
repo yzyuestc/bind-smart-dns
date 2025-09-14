@@ -1,0 +1,31 @@
+FROM alpine:3.16
+
+RUN apk update && \
+    apk add --no-cache \
+    dnscrypt-proxy \
+    ca-certificates \
+    tzdata
+
+# 检查用户是否已存在，如果不存在则创建
+RUN if ! id -u dnscrypt >/dev/null 2>&1; then \
+        adduser -S -H -D -g "" dnscrypt; \
+    fi
+
+# 创建数据目录并设置权限
+RUN mkdir -p /var/lib/dnscrypt-proxy && \
+    chown dnscrypt:dnscrypt /var/lib/dnscrypt-proxy
+
+# 复制启动脚本
+COPY scripts/entrypoint-dnscrypt.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+# 使用已存在的 dnscrypt 用户
+USER dnscrypt
+
+EXPOSE 5353/tcp 5353/udp
+
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 \
+  CMD dnscrypt-proxy -check -config /etc/dnscrypt-proxy/dnscrypt-proxy.toml || exit 1
+
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["dnscrypt-proxy", "-config", "/etc/dnscrypt-proxy/dnscrypt-proxy.toml"]

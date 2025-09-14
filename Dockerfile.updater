@@ -1,0 +1,37 @@
+FROM python:3.9-alpine
+
+RUN apk update && \
+    apk add --no-cache \
+    git \
+    bind-tools \
+    curl \
+    ca-certificates \
+    tzdata \
+    cronie \
+    && rm -rf /var/cache/apk/*
+
+# 设置时区
+ENV TZ=Asia/Shanghai
+
+# 安装Python依赖
+RUN pip install --no-cache-dir requests
+
+WORKDIR /app
+
+# 复制脚本并设置权限
+COPY scripts/ /app/scripts/
+RUN chmod +x /app/scripts/*.py && \
+    mkdir -p /etc/bind
+
+# 创建专门的工作目录
+RUN mkdir -p /workdir
+
+# 创建cron任务文件
+RUN echo '0 3 * * * /usr/local/bin/python /app/scripts/dnsmasq-to-bind-converter.py && /usr/sbin/rndc -s bind-dns reload' > /etc/crontabs/root
+
+# 检查 rndc 是否安装
+RUN which rndc || echo "rndc not found" && \
+    apk info bind-tools && \
+    ls -la /usr/sbin/rndc || true
+
+CMD ["sh", "-c", "crond -f & sleep 30 && /app/scripts/dnsmasq-to-bind-converter.py && wait"]
